@@ -1,0 +1,36 @@
+# AADIS single-node core + optional scale-out services (profiles).
+# The core runs standalone; postgres/redis/nats/qdrant are integration
+# points for production scale-out, not required by v0.1.0 core.
+services:
+  aadis:
+    build: .
+    ports: ["8787:8787"]
+    volumes: ["aadis-data:/data"]
+    environment:
+      AADIS_MODEL_BASE_URL: ${AADIS_MODEL_BASE_URL:-}
+      AADIS_MODEL_API_KEY: ${AADIS_MODEL_API_KEY:-}
+      AADIS_MODEL: ${AADIS_MODEL:-nvidia/nemotron-3.5-lightning}
+      AADIS_MODEL_FALLBACK: ${AADIS_MODEL_FALLBACK:-minimax-m3.1-flash}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["scale"]
+    environment: {POSTGRES_DB: aadis, POSTGRES_USER: aadis, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set in .env}"}
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+  valkey:
+    image: valkey/valkey:8-alpine
+    profiles: ["scale"]
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes: ["valkey-data:/data"]
+  nats:
+    image: nats:2-alpine
+    profiles: ["scale"]
+    command: ["-js"]
+  qdrant:
+    image: qdrant/qdrant:latest
+    profiles: ["scale"]
+    volumes: ["qdrant-data:/qdrant/storage"]
+volumes: {aadis-data: {}, pg-data: {}, valkey-data: {}, qdrant-data: {}}

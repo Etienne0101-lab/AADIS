@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ .Release.Name }}-aadis}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector: {matchLabels: {app: aadis-core}}
+  template:
+    metadata: {labels: {app: aadis-core}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+      - name: aadis
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        ports: [{containerPort: 8787}]
+        env:
+        - {name: AADIS_MODEL, value: {{ .Values.model | quote }}}
+        - {name: AADIS_MODEL_FALLBACK, value: {{ .Values.modelFallback | quote }}}
+        resources: {{- toYaml .Values.resources | nindent 10 }}
+        livenessProbe: {httpGet: {path: /health, port: 8787}}
+        volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: {{ .Release.Name }}-data}}]

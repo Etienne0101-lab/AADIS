@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AADIS Control Center</title>
+<style>
+:root{--bg:#0b0f14;--panel:#131a22;--line:#24303d;--text:#e6edf3;--muted:#8b9bab;--accent:#3fb68b;--warn:#d9a441;--bad:#d9534f}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header h1{font-size:19px;margin:0}header .sub{color:var(--muted);font-size:13px}
+input,button,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:14px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}button.danger{border-color:var(--bad)}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line)}
+nav button.active{background:var(--accent);color:#06251a;border-color:var(--accent)}
+main{padding:16px;max-width:1100px;margin:auto}
+section{display:none}section.active{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin:0 0 12px;overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{font-size:26px;font-weight:700}.label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--muted)}
+.ok{color:var(--accent)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+@media(max-width:640px){body{font-size:14px}main{padding:10px}}
+</style></head><body>
+<header><div><h1>AADIS Control Center</h1><div class="sub">Autopoietic Autonomous Defense and Intelligence System v0.1.0</div></div>
+<input id="token" type="password" placeholder="Bearer token" size="28">
+<button onclick="saveToken()">Connect</button><span id="conn" class="sub"></span></header>
+<nav id="nav"></nav>
+<main id="main"></main>
+<script>
+const SECTIONS=[["status","Immune Status"],["threat","Live Threat Intelligence"],["innate","Innate Immunity"],
+["adaptive","Adaptive Immunity"],["genome","Genome"],["autopoiesis","Autopoiesis"],["memory","Immunological Memory"],
+["veritas","VERITAS"],["evolve","EVOLVE / ORIGIN"],["infra","Infrastructure"],["models","AI Model Management"],
+["audit","Audit and Governance"],["admin","System Administration"]];
+let token=localStorage.getItem("aadis_token")||"";
+document.getElementById("token").value=token;
+const nav=document.getElementById("nav"),main=document.getElementById("main");
+SECTIONS.forEach(([id,label],i)=>{
+  const b=document.createElement("button");b.textContent=label;b.id="nav-"+id;
+  b.onclick=()=>show(id);nav.appendChild(b);
+  const s=document.createElement("section");s.id="sec-"+id;
+  s.innerHTML=`<div class="card"><h2>${label}</h2><div id="body-${id}">Loading real backend data…</div></div>`;
+  main.appendChild(s);});
+function saveToken(){token=document.getElementById("token").value.trim();localStorage.setItem("aadis_token",token);show(current);}
+let current="status";
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json",...(opts.headers||{})}});
+  if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,200));return r.json();}
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const tbl=(rows,cols)=>rows.length?`<table><tr>${cols.map(c=>`<th>${c}</th>`).join("")}</tr>`+
+  rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(typeof r[c]==="object"?JSON.stringify(r[c]):r[c])}</td>`).join("")}</tr>`).join("")+"</table>":"<p>No records yet.</p>";
+const cards=obj=>`<div class="grid">${Object.entries(obj).map(([k,v])=>`<div class="card"><div class="label">${esc(k)}</div><div class="stat">${esc(v)}</div></div>`).join("")}</div>`;
+async function render(id){
+  const el=document.getElementById("body-"+id);
+  try{
+    if(id==="status"){const d=await api("/api/status");
+      el.innerHTML=cards({"Health score":d.health_score,"Services":d.services_healthy+"/"+d.services_total,
+      "Open incidents":d.open_incidents,"Safe mode":d.safe_mode,"Mutation enabled":d.mutation_enabled,"Audit chain OK":d.audit_chain_ok});}
+    else if(id==="threat"){const d=await api("/api/events?limit=50");el.innerHTML=tbl(d.events,["kind","severity","source","payload"]);}
+    else if(id==="innate"){const[a,b]=await Promise.all([api("/api/innate/actions"),api("/api/innate/scan")]);
+      el.innerHTML=`<p>${b.processes.length} live processes scanned via /proc.</p><h3>Defensive actions</h3>`+tbl(a.actions,["kind","target","status","detail"]);}
+    else if(id==="adaptive"){const d=await api("/api/adaptive/agents");
+      el.innerHTML=`<p>Router: ${esc(JSON.stringify(d.router))}</p>`+tbl(d.agents,["name","role","permissions"])
+      +`<p><button onclick="runAgent()">Run threat agent (local deterministic if no model)</button></p><pre id="agent-out"></pre>`;}
+    else if(id==="genome"){const d=await api("/api/genome/mutations");
+      el.innerHTML=`<p><button onclick="mutate()">Create mutation</button> <button onclick="rollback()">Rollback active</button></p>`
+      +tbl(d.mutations.map(m=>({id:m.id,status:m.status,verification:m.verification,digest:m.digest.slice(0,12),parent:m.parent})),["id","status","verification","digest","parent"]);}
+    else if(id==="autopoiesis"){const d=await api("/api/autopoiesis");
+      el.innerHTML=`<p><button onclick="reconcile()">Run reconciliation</button></p><pre>${esc(JSON.stringify(d,null,2))}</pre>`;}
+    else if(id==="memory"){const d=await api("/api/memory");
+      el.innerHTML=cards(Object.fromEntries(Object.entries(d.stats).map(([k,v])=>[k,v.trusted+"/"+v.total+" trusted"])))
+      +tbl(d.items,["domain","kind","title","epistemic","confidence","trusted","provenance"]);}
+    else if(id==="veritas"){const d=await api("/api/veritas/artifacts");
+      el.innerHTML=tbl(d.artifacts.map(a=>({id:a.id,kind:a.kind,title:a.title,generator:a.generator,risk:a.risk,status:a.status})),["id","kind","title","generator","risk","status"]);}
+    else if(id==="evolve"){const d=await api("/api/origin/catalog");
+      el.innerHTML=tbl(d.catalog,["name","subsystem","classification","license","license_class","score","rationale"]);}
+    else if(id==="infra"){const d=await api("/api/services");el.innerHTML=tbl(d.services,["name","kind","endpoint","status","critical"]);}
+    else if(id==="models"){const d=await api("/api/adaptive/agents");
+      el.innerHTML=`<pre>${esc(JSON.stringify(d.router,null,2))}</pre><p>Default model nvidia/nemotron-3.5-lightning, fallback minimax-m3.1-flash. Gemma models are hard-excluded at the router. Unconfigured router = labeled local-deterministic analysis; core security never depends on a model.</p>`;}
+    else if(id==="audit"){const d=await api("/api/audit");
+      el.innerHTML=`<p>Hash chain valid: <b class="${d.chain_ok?"ok":"bad"}">${d.chain_ok}</b></p>`+tbl(d.audit,["seq","actor","action","detail"]);}
+    else if(id==="admin"){const d=await api("/api/policy");
+      el.innerHTML=`<pre>${esc(JSON.stringify(d.policy,null,2))}</pre>
+      <p><button class="danger" onclick="emergency('safe-mode-on')">Emergency safe-mode ON</button>
+      <button onclick="emergency('safe-mode-off')">Safe-mode OFF</button>
+      <button class="danger" onclick="emergency('suspend-mutation')">Suspend mutation</button>
+      <button onclick="emergency('resume-mutation')">Resume mutation</button>
+      <button onclick="emergency('isolate')">Isolation / enforcement ON</button></p><pre id="admin-out"></pre>`;}
+    document.getElementById("conn").textContent="connected";
+  }catch(e){el.innerHTML=`<p class="bad">${esc(e.message)}</p><p>Paste the bootstrap admin token printed by the server, then Connect.</p>`;
+    document.getElementById("conn").textContent="not connected";}
+}
+function show(id){current=id;SECTIONS.forEach(([s])=>{document.getElementById("sec-"+s).classList.toggle("active",s===id);
+  document.getElementById("nav-"+s).classList.toggle("active",s===id);});render(id);}
+async function runAgent(){const d=await api("/api/adaptive/run",{method:"POST",body:JSON.stringify({agent:"threat",task:"summarize current posture",context:""})});
+  document.getElementById("agent-out").textContent=JSON.stringify(d,null,2);}
+async function mutate(){await api("/api/genome/mutate",{method:"POST",body:"{}"});render("genome");}
+async function rollback(){await api("/api/genome/rollback",{method:"POST",body:"{}"});render("genome");}
+async function reconcile(){await api("/api/autopoiesis/reconcile",{method:"POST",body:"{}"});render("autopoiesis");}
+async function emergency(action){try{const d=await api("/api/admin/emergency",{method:"POST",body:JSON.stringify({action})});
+  document.getElementById("admin-out").textContent=JSON.stringify(d,null,2);}catch(e){document.getElementById("admin-out").textContent=e.message;}}
+show("status");
+</script></body></html>

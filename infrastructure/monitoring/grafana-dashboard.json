@@ -1,0 +1,4 @@
+{"title":"AADIS Immune Status","schemaVersion":39,"panels":[
+ {"type":"stat","title":"Health score","targets":[{"expr":"aadis_health_score"}]},
+ {"type":"stat","title":"Open incidents","targets":[{"expr":"aadis_open_incidents"}]},
+ {"type":"timeseries","title":"Innate violations","targets":[{"expr":"rate(aadis_innate_violations_total[5m])"}]}]}

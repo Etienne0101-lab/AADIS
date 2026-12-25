@@ -1,0 +1,8 @@
+[package]
+name = "aadis-edge"
+version = "0.1.0"
+edition = "2021"
+description = "AADIS edge agent: std-only /proc monitor + HTTP telemetry report"
+
+[dependencies]
+# Intentionally zero dependencies: builds air-gapped with a stock toolchain.

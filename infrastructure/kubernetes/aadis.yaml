@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: aadis, labels: {pod-security.kubernetes.io/enforce: restricted}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: aadis-core, namespace: aadis}
+spec:
+  replicas: 1  # v0.1.0 core is single-writer (sqlite); scale-out needs Postgres backend (roadmap)
+  selector: {matchLabels: {app: aadis-core}}
+  template:
+    metadata: {labels: {app: aadis-core}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: aadis
+        image: aadis:0.1.0
+        ports: [{containerPort: 8787}]
+        env:
+        - {name: AADIS_DB, value: /data/aadis.db}
+        - {name: AADIS_MODEL, value: nvidia/nemotron-3.5-lightning}
+        - {name: AADIS_MODEL_FALLBACK, value: minimax-m3.1-flash}
+        envFrom: [{secretRef: {name: aadis-model, optional: true}}]
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 512Mi}}
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        livenessProbe: {httpGet: {path: /health, port: 8787}, periodSeconds: 30}
+        readinessProbe: {httpGet: {path: /health, port: 8787}, periodSeconds: 10}
+        volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: aadis-data}}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: aadis-data, namespace: aadis}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: aadis-core, namespace: aadis}
+spec: {selector: {app: aadis-core}, ports: [{port: 8787, targetPort: 8787}]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: aadis-default-deny, namespace: aadis}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress: [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress}}}], ports: [{port: 8787}]}]
+  egress: [{to: [{namespaceSelector: {}}], ports: [{port: 53, protocol: UDP}, {port: 443}]}]

@@ -1,0 +1,7 @@
+image: {repository: aadis, tag: 0.1.0, pullPolicy: IfNotPresent}
+replicas: 1
+model: nvidia/nemotron-3.5-lightning
+modelFallback: minimax-m3.1-flash
+resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 512Mi}}
+persistence: {size: 1Gi}
+service: {port: 8787}

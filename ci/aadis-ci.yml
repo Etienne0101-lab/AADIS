@@ -1,0 +1,25 @@
+# Copy to .github/workflows/aadis-ci.yml to enable (connector cannot write workflow files).
+name: AADIS CI
+on: [push, pull_request]
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Unit tests (zero dependencies)
+        run: python3 -m unittest discover -s tests -v
+      - name: Adversarial lab
+        run: python3 -m aadis --db :memory: lab
+      - name: SBOM
+        run: python3 -c "import json;from aadis.veritas import sbom;open('sbom.json','w').write(json.dumps(sbom(),indent=2))"
+      - uses: actions/upload-artifact@v4
+        with: {name: sbom, path: sbom.json}
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t aadis:ci .

@@ -1,0 +1,5 @@
+# Scrape config fragment; AADIS exposes /health JSON (exporter bridge is roadmap).
+scrape_configs:
+  - job_name: aadis
+    metrics_path: /health
+    static_configs: [{targets: ["aadis-core.aadis.svc:8787"]}]

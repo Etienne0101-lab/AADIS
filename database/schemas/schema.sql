@@ -1,0 +1,5 @@
+-- AADIS v0.1.0 sqlite schema (source of truth: aadis/core.py SCHEMA).
+-- Tables: kv, services, components, baselines, events, audit (hash-chained),
+-- incidents, policies, memory_items, kg_nodes, kg_edges, mutations,
+-- artifacts, catalog, actions, desired.
+-- Postgres migration path: docs/DEPLOYMENT.md.
